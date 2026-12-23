@@ -4,14 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Tip Log</title>
+
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <meta name="theme-color" content="#2f7a1f">
 <style>
-:root{--bg:#eef2f4;--surface:#fff;--ink:#14232b;--mute:#5d6f78;--line:#d5dde1;--acc:#2f7a1f;--acc-ink:#fff;--heat:47,122,31;--bad:#b3341f;
+:root{--bg:#eef2f4;--surface:#fff;--ink:#14232b;--mute:#5d6f78;--line:#d5dde1;--acc:#2f7a1f;--acc-ink:#fff;--heat:47,122,31;--day:240,128,20;--night:84,98,200;--night-ink:#fff;--bad:#b3341f;
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1a22;--surface:#162832;--ink:#e8f0f3;--mute:#8da2ac;--line:#25404c;--acc:#9fd356;--acc-ink:#0e1a22;--heat:159,211,86;--bad:#ff8a73;color-scheme:dark}}
-:root[data-theme="dark"]{--bg:#0e1a22;--surface:#162832;--ink:#e8f0f3;--mute:#8da2ac;--line:#25404c;--acc:#9fd356;--acc-ink:#0e1a22;--heat:159,211,86;--bad:#ff8a73;color-scheme:dark}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1a22;--surface:#162832;--ink:#e8f0f3;--mute:#8da2ac;--line:#25404c;--acc:#9fd356;--acc-ink:#0e1a22;--heat:159,211,86;--day:255,150,50;--night:130,150,255;--night-ink:#0b1020;--bad:#ff8a73;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e1a22;--surface:#162832;--ink:#e8f0f3;--mute:#8da2ac;--line:#25404c;--acc:#9fd356;--acc-ink:#0e1a22;--heat:159,211,86;--day:255,150,50;--night:130,150,255;--night-ink:#0b1020;--bad:#ff8a73;color-scheme:dark}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:16px;line-height:1.4}
@@ -55,6 +56,12 @@ input,textarea{width:100%;font:inherit;font-size:18px;padding:10px 12px;border-r
 #sheet h3{margin:0 0 4px;font-size:20px}
 .net{font-size:15px;color:var(--mute);margin:8px 0 12px}
 .net b{color:var(--ink);font-size:22px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.seg button{border:2px solid var(--line);background:var(--bg);border-radius:12px;padding:14px;font-weight:800;font-size:17px}
+.seg button[data-shift=day].on{background:rgb(var(--day));border-color:rgb(var(--day));color:#1a1206}
+.seg button[data-shift=night].on{background:rgb(var(--night));border-color:rgb(var(--night));color:var(--night-ink)}
+.legend{display:flex;gap:16px;font-size:13px;color:var(--mute);margin-top:10px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 #toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;display:none;z-index:30}
 </style>
 </head>
@@ -63,9 +70,11 @@ input,textarea{width:100%;font:inherit;font-size:18px;padding:10px 12px;border-r
 <div id="sheet"><div class="card" id="card"></div></div>
 <div id="toast"></div>
 <script>
-var data={},cfg={spw:4,goal:0},view=new Date(),editKey=null;
+var curShift='night',data={},cfg={spw:4,goal:0},view=new Date(),editKey=null;
 view.setDate(1);
-function load(){try{data=JSON.parse(localStorage.getItem('tips')||'{}');cfg=Object.assign(cfg,JSON.parse(localStorage.getItem('cfg')||'{}'));}catch(e){}}
+function load(){try{data=JSON.parse(localStorage.getItem('tips')||'{}');cfg=Object.assign(cfg,JSON.parse(localStorage.getItem('cfg')||'{}'));}catch(e){}
+  var ch=false;Object.keys(data).forEach(function(k){var e=data[k];if(!e.shift){if(/\bday\b/i.test(e.note||''))e.shift='day';else e.shift='night';ch=true;}});
+  if(ch)save();}
 function save(){try{localStorage.setItem('tips',JSON.stringify(data));localStorage.setItem('cfg',JSON.stringify(cfg));}catch(e){}}
 function net(e){return (+e.cash||0)+(+e.card||0)-(+e.out||0);}
 function $(s){return document.querySelector(s);}
@@ -86,25 +95,27 @@ function render(){
   var hrsShifts=mk.filter(function(x){return +x.e.hrs>0;});
   var hrTot=hrsShifts.reduce(function(a,x){return a+(+x.e.hrs);},0);
   var hrNet=hrsShifts.reduce(function(a,x){return a+x.n;},0);
+  var dn=mk.filter(function(x){return x.e.shift=='day';}),nn=mk.filter(function(x){return x.e.shift!='day';});
+  function av(a){return a.length?usd(a.reduce(function(s,x){return s+x.n;},0)/a.length):'–';}
   var best=mk.reduce(function(b,x){return !b||x.n>b.n?x:b;},null);
 
   var h='<div class="nav"><button data-a="prev" aria-label="Previous month">‹</button><h1>'+view.toLocaleString(undefined,{month:'long',year:'numeric'})+'</h1><button data-a="next" aria-label="Next month">›</button></div>';
-  h+='<div class="hero"><div class="big">'+usd(tot)+'</div><div class="sub">'+mk.length+' shift'+(mk.length==1?'':'s')+' logged, after tip-out</div></div>';
+  h+='<div class="hero"><div class="big">'+usd(tot)+'</div><div class="sub">'+mk.length+' shift'+(mk.length==1?'':'s')+' logged</div></div>';
   h+='<div class="cal">'+DOW.map(function(n){return '<div class="dow">'+n[0]+'</div>';}).join('');
   for(var i=0;i<first;i++)h+='<div class="day pad"></div>';
   for(d=1;d<=dim;d++){
     k=key(y,m,d);var e=data[k];
-    var st=e?' style="background:rgba(var(--heat),'+(0.12+0.6*Math.max(0,net(e))/max).toFixed(2)+')"':'';
+    var st=e?' style="background:rgba(var(--'+(e.shift=='day'?'day':'night')+'),'+(0.3+0.35*Math.max(0,net(e))/max).toFixed(2)+')"':'';
     h+='<button class="day'+(e?' has':'')+(k==tk?' today':'')+'" data-day="'+k+'"'+st+' aria-label="'+k+'"><b>'+d+'</b><span class="amt">'+(e?usd(net(e)):'')+'</span></button>';
   }
-  h+='</div>';
+  h+='</div><div class="legend"><span><i style="background:rgb(var(--day))"></i>Day</span><span><i style="background:rgb(var(--night))"></i>Night</span></div>';
   h+='<div style="margin-top:12px"><button class="btn" data-day="'+(ty==y&&tm==m?tk:key(y,m,1))+'">Log a shift</button></div>';
 
   h+='<section><h2>This month</h2><div class="grid">'
    +'<div class="stat"><div class="v">'+(mk.length?usd(avg):'–')+'</div><div class="l">Average per shift</div></div>'
-   +'<div class="stat"><div class="v">'+(hrTot?usd2(hrNet/hrTot):'–')+'</div><div class="l">Average per hour</div></div>'
+   +'<div class="stat"><div class="v">'+av(dn)+'</div><div class="l">Day shift avg ('+dn.length+')</div></div>'
    +'<div class="stat"><div class="v">'+(best?usd(best.n):'–')+'</div><div class="l">Best shift'+(best?' ('+best.k.slice(8)+')':'')+'</div></div>'
-   +'<div class="stat"><div class="v">'+usd(mk.reduce(function(a,x){return a+(+x.e.out||0);},0))+'</div><div class="l">Tipped out</div></div>'
+   +'<div class="stat"><div class="v">'+av(nn)+'</div><div class="l">Night shift avg ('+nn.length+')</div></div>'
    +'</div></section>';
 
   var all=Object.keys(data).sort().map(function(k){return {k:k,n:net(data[k]),e:data[k]};});
@@ -139,14 +150,12 @@ function render(){
 }
 
 function openDay(k){
-  editKey=k;var e=data[k]||{};
+  editKey=k;var e=data[k]||{};curShift=e.shift=='day'?'day':'night';
   var p=k.split('-'),dt=new Date(+p[0],+p[1]-1,+p[2]);
   $('#card').innerHTML='<h3>'+dt.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})+'</h3>'
-   +'<div class="net">Take-home <b id="netv">$0</b></div>'
-   +'<div class="grid"><div><label for="cash">Cash tips</label><input id="cash" type="number" inputmode="decimal" step="0.01" value="'+(e.cash||'')+'"></div>'
-   +'<div><label for="card">Card tips</label><input id="card" type="number" inputmode="decimal" step="0.01" value="'+(e.card||'')+'"></div>'
-   +'<div><label for="out">Tip-out</label><input id="out" type="number" inputmode="decimal" step="0.01" value="'+(e.out||'')+'"></div>'
-   +'<div><label for="hrs">Hours worked</label><input id="hrs" type="number" inputmode="decimal" step="0.25" value="'+(e.hrs||'')+'"></div></div>'
+   +'<div class="net">Total <b id="netv">$0</b></div>'
+   +'<div class="seg" role="group" aria-label="Shift"><button type="button" data-shift="day" class="'+(curShift=='day'?'on':'')+'">Day shift</button><button type="button" data-shift="night" class="'+(curShift=='night'?'on':'')+'">Night shift</button></div>'
+   +'<div style="margin-top:14px"><label for="cash">Tips ($)</label><input id="cash" type="number" inputmode="decimal" step="0.01" value="'+(net(e)||'')+'"></div>'
    +'<div style="margin:12px 0"><label for="note">Note</label><input id="note" type="text" value="'+(e.note||'').replace(/"/g,'&quot;')+'" placeholder="Event, slow night, double..."></div>'
    +'<button class="btn" data-a="save">Save shift</button>'
    +(data[k]?'<button class="btn del" data-a="del" style="margin-top:6px">Delete this shift</button>':'')
@@ -154,24 +163,25 @@ function openDay(k){
   $('#sheet').classList.add('on');upd();
 }
 function val(id){return parseFloat($('#'+id).value)||0;}
-function upd(){var n=$('#netv');if(n)n.textContent=usd2(val('cash')+val('card')-val('out'));}
+function upd(){var n=$('#netv');if(n)n.textContent=usd2(val('cash'));}
 
 document.addEventListener('click',function(ev){
-  var t=ev.target.closest('[data-day],[data-a]');
+  var t=ev.target.closest('[data-day],[data-a],[data-shift]');
   if(ev.target.id=='sheet'){$('#sheet').classList.remove('on');return;}
   if(!t)return;
   if(t.dataset.day){openDay(t.dataset.day);return;}
+  if(t.dataset.shift){curShift=t.dataset.shift;document.querySelectorAll('.seg button').forEach(function(b){b.classList.toggle('on',b.dataset.shift==curShift);});return;}
   var a=t.dataset.a;
   if(a=='prev'){view.setMonth(view.getMonth()-1);render();}
   else if(a=='next'){view.setMonth(view.getMonth()+1);render();}
   else if(a=='close'){$('#sheet').classList.remove('on');}
   else if(a=='save'){
-    data[editKey]={cash:val('cash'),card:val('card'),out:val('out'),hrs:val('hrs'),note:$('#note').value};
+    data[editKey]={cash:val('cash'),shift:curShift,note:$('#note').value};
     save();$('#sheet').classList.remove('on');render();toast('Shift saved');
   }
   else if(a=='del'){delete data[editKey];save();$('#sheet').classList.remove('on');render();toast('Shift deleted');}
   else if(a=='csv'){
-    var rows=['date,cash,card,tipout,hours,net,note'].concat(Object.keys(data).sort().map(function(k){var e=data[k];return [k,e.cash||0,e.card||0,e.out||0,e.hrs||0,net(e),'"'+(e.note||'').replace(/"/g,'""')+'"'].join(',');}));
+    var rows=['date,shift,tips,note'].concat(Object.keys(data).sort().map(function(k){var e=data[k];return [k,e.shift||'night',net(e),'"'+(e.note||'').replace(/"/g,'""')+'"'].join(',');}));
     try{navigator.clipboard.writeText(rows.join('\n')).then(function(){toast('Copied to clipboard');},function(){toast('Copy blocked by browser');});}catch(e){toast('Copy not available');}
   }
 });
